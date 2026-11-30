@@ -149,6 +149,10 @@ p { margin: 0; }
 .radio { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ink); flex: none; }
 .radio.on { background: radial-gradient(circle, var(--ink) 3px, transparent 3.5px); }
 .panel-foot { flex: none; }
+.removal-dialog { width: min(310px, 90%); border: 1px solid var(--line); border-radius: 9px; padding: 16px; background: var(--surface); color: var(--ink); }
+.removal-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.removal-dialog p { margin: 10px 0 16px; overflow-wrap: anywhere; }
+.account-group { margin: 4px 0; font-size: 11px; color: var(--quiet); }
 .list-row { padding: 2px 0; }
 .list-row .glyph { width: 22px; height: 20px; }
 

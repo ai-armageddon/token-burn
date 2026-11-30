@@ -22,7 +22,6 @@ struct ScaledHitTests {
         let widget = Widget(store: store, resize: { _ in }, minimize: { minimized += 1 })
         let deckScale = DeckScale()
         deckScale.value = scale
-        deckScale.size = CGSize(width: 428, height: 241)
         let size = CGSize(width: 428 * scale, height: 241 * scale)
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: size.width, height: size.height),
                               styleMask: [.borderless], backing: .buffered, defer: false)

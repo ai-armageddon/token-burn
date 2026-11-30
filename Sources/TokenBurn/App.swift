@@ -9,20 +9,15 @@ final class FloatingPanel: NSPanel {
 @MainActor
 final class DeckScale: ObservableObject {
     @Published var value: CGFloat = 1
-    @Published var size = CGSize(width: 428, height: 241)
 }
 
-/// Scales the Deck inside SwiftUI. Scaling the hosting view's bounds instead
-/// draws correctly, but SwiftUI hit-tests its own controls in unscaled window
-/// points, so the top-bar buttons stop matching the cursor away from scale 1.
+/// Supply the resize factor to the layout so text and controls draw at their
+/// final point size on the window's current display.
 struct ScaledWidget: View {
     @ObservedObject var scale: DeckScale
     let widget: Widget
     var body: some View {
-        // An explicit frame keeps the layout pinned to the top left. Without it,
-        // a Deck shrunk below 1x is centered first and clicks drift again.
-        widget.scaleEffect(scale.value, anchor: .topLeading)
-            .frame(width: scale.size.width * scale.value, height: scale.size.height * scale.value, alignment: .topLeading)
+        widget.environment(\.deckMetrics, DeckMetrics(scale: scale.value))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -119,11 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             frame.origin.x = max(bounds.minX, min(frame.origin.x, bounds.maxX - frame.width))
         }
         panel.setFrame(frame, display: true)
-        // SwiftUI lays out in logical points and scales them itself, so its hit
-        // testing and the embedded AppKit drag targets both follow the cursor.
         host.frame = canvas.bounds
-        deckScale.size = size
-        deckScale.value = frame.width / size.width
+        deckScale.value = appliedScale
         grip.baseSize = size
         grip.frame = CGRect(x: canvas.bounds.maxX - 18, y: 0, width: 18, height: 18)
         panel.invalidateCursorRects(for: grip)

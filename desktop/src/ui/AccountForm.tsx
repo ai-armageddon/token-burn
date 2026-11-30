@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Account, Reading, accountLabel, accountName, meterOf, newAccount, providerName, providers, Provider, remaining } from "../model";
 import { Store } from "../store";
 import { GlyphButton, ProviderLogo, open } from "./parts";
@@ -24,6 +24,12 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
   const [period, setPeriod] = useState(meter?.title ?? "Weekly");
   const [hasReset, setHasReset] = useState(meter?.reset != null);
   const [reset, setReset] = useState(localInput(meter?.reset ?? Date.now() + 86_400_000));
+
+  const [pendingRemoval, setPendingRemoval] = useState<Account | null>(null);
+  const removalDialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    if (pendingRemoval) removalDialog.current?.showModal();
+  }, [pendingRemoval]);
 
   const manual = original ? original.manual : !live;
   const trimmedPercent = percent.trim();
@@ -68,12 +74,12 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
   return (
     <section class="panel form">
       <div class="panel-head">
-        <h2 class="grow">{original ? "Edit account" : "Add an account"}</h2>
-        <GlyphButton icon="x" help="Cancel" onClick={close} />
+        <h2 class="grow">{original ? "Edit account" : "Account settings"}</h2>
+        <GlyphButton icon="x" help={original ? "Cancel" : "Close account settings"} onClick={close} />
       </div>
       {!original && (
         <div class="segmented" role="tablist">
-          <button type="button" role="tab" aria-selected={live} class={live ? "on" : ""} onClick={() => setLive(true)}>Connected accounts</button>
+          <button type="button" role="tab" aria-selected={live} class={live ? "on" : ""} onClick={() => setLive(true)}>Accounts</button>
           <button type="button" role="tab" aria-selected={!live} class={!live ? "on" : ""} onClick={() => setLive(false)}>Manual entry</button>
         </div>
       )}
@@ -83,28 +89,38 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
             Sign in to Claude here. For Codex, OpenCode Go, or Grok, configure the account in the CodexBar CLI, then refresh and choose Add.
           </p>
           <div class="scroll list">
-            {[...visible, ...hidden].map((account) => (
-              <div class="row list-row" key={account.id}>
-                <ProviderLogo provider={account.provider} size={14} />
-                <span class="caption strong">{accountName(account)}</span>
-                <span class="caption quiet ellipsis grow">{accountLabel(account) ?? (account.manual ? "Manual" : "Default account")}</span>
-                {!account.hidden && (
-                  <>
-                    <GlyphButton icon="up" help={`Move ${accountName(account)} earlier`} disabled={visible[0]?.id === account.id} onClick={() => store.moveBy(account.id, -1)} />
-                    <GlyphButton icon="down" help={`Move ${accountName(account)} later`} disabled={visible.at(-1)?.id === account.id} onClick={() => store.moveBy(account.id, 1)} />
-                  </>
-                )}
-                <button
-                  type="button"
-                  class="link caption"
-                  onClick={() => {
-                    if (account.hidden) store.showAccount(account.id);
-                    done(account.id);
-                  }}
-                >
-                  {account.hidden ? "Add" : "View"}
-                </button>
-              </div>
+            {[
+              { title: "On the Deck", accounts: visible },
+              { title: "Available to add", accounts: hidden },
+            ].filter(({ accounts }) => accounts.length > 0).map(({ title, accounts }) => (
+              <section key={title} aria-label={title}>
+                <h3 class="account-group">{title}</h3>
+                {accounts.map((account) => (
+                  <div class="row list-row" key={account.id}>
+                    <ProviderLogo provider={account.provider} size={14} />
+                    <span class="caption strong ellipsis">{accountName(account)}</span>
+                    <span class="caption quiet ellipsis grow">{accountLabel(account) ?? (account.manual ? "Manual" : "Default account")}</span>
+                    {!account.hidden && (
+                      <>
+                        <GlyphButton icon="up" help={`Move ${accountName(account)} earlier`} disabled={visible[0]?.id === account.id} onClick={() => store.moveBy(account.id, -1)} />
+                        <GlyphButton icon="down" help={`Move ${accountName(account)} later`} disabled={visible.at(-1)?.id === account.id} onClick={() => store.moveBy(account.id, 1)} />
+                        <button type="button" class="link caption" onClick={() => done(account.id)}>View</button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      class="bordered"
+                      title={account.hidden ? "Add to Deck" : "Remove from Deck"}
+                      onClick={() => {
+                        if (account.hidden) store.showAccount(account.id);
+                        else setPendingRemoval(account);
+                      }}
+                    >
+                      {account.hidden ? "Add" : "Remove"}
+                    </button>
+                  </div>
+                ))}
+              </section>
             ))}
           </div>
           <form
@@ -171,12 +187,9 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
               <button
                 type="button"
                 class="link"
-                onClick={() => {
-                  store.update(original.id, (a) => (a.hidden = true));
-                  done(null);
-                }}
+                onClick={() => setPendingRemoval(original)}
               >
-                Hide account
+                Remove from Deck
               </button>
             )}
             <span class="grow" />
@@ -184,6 +197,31 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
             <button type="button" class="prominent" disabled={manual && validPercent === null} onClick={save}>Save</button>
           </div>
         </>
+      )}
+      {pendingRemoval && (
+        <dialog
+          ref={removalDialog}
+          class="removal-dialog"
+          aria-labelledby="removal-title"
+          aria-describedby="removal-message"
+          onClose={() => setPendingRemoval(null)}
+          onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}
+        >
+          <h2 id="removal-title">Remove account from Deck?</h2>
+          <p id="removal-message">
+            This hides {accountName(pendingRemoval)}{accountLabel(pendingRemoval) && ` (${accountLabel(pendingRemoval)})`} from the Deck.
+            You can add it back in Account settings.
+          </p>
+          <div class="row">
+            <span class="grow" />
+            <button type="button" class="bordered" autofocus onClick={() => removalDialog.current?.close()}>Cancel</button>
+            <button type="button" class="prominent" onClick={() => {
+              removalDialog.current?.close();
+              store.update(pendingRemoval.id, (a) => (a.hidden = true));
+              if (original) done(null);
+            }}>Remove</button>
+          </div>
+        </dialog>
       )}
     </section>
   );

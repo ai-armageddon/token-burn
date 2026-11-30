@@ -10,7 +10,7 @@ import { GlyphButton, RingTile, useTileDrag } from "./parts";
 import { DependencySetup } from "./Setup";
 import { TokenBurnMark } from "./Mark";
 
-type Page = { kind: "deck" } | { kind: "detail"; id: string } | { kind: "edit"; id: string } | { kind: "add" };
+type Page = { kind: "deck" } | { kind: "detail"; id: string } | { kind: "edit"; id: string } | { kind: "accounts" };
 const COMPACT_KEY = "TokenBurnCompactMode";
 
 export function useStore(store: Store) {
@@ -50,7 +50,7 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
         : 241
       : page.kind === "detail"
         ? 505
-        : 535;
+        : page.kind === "accounts" ? 428 : 535;
   const width = compact ? 298 : 428;
 
   useEffect(() => void deck.setLayout(width, height), [width, height]);
@@ -140,18 +140,20 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
           onClick={() => void store.userRefresh()}
         />
         <GlyphButton
-          icon="plus"
-          help="Add or restore an account"
-          lit={page.kind === "add"}
+          icon="settings"
+          help="Account settings"
+          lit={page.kind === "accounts"}
           onClick={() => {
             if (store.setupTool) store.dismissSetup();
-            setPage(page.kind === "add" ? { kind: "deck" } : { kind: "add" });
+            setPage(page.kind === "accounts" ? { kind: "deck" } : { kind: "accounts" });
           }}
         />
       </header>
       {store.storageIssue && <div class="storage-issue">{store.storageIssue}</div>}
       {store.setupTool ? (
         <DependencySetup store={store} tool={store.setupTool} />
+      ) : page.kind === "accounts" ? (
+        <AccountForm store={store} original={null} done={navigate} close={() => setPage({ kind: "deck" })} />
       ) : (
         <>
           <div class="tiles">
@@ -173,7 +175,7 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
               );
             })}
             {visible.length === 0 && (
-              <button type="button" class="bordered" onClick={() => setPage({ kind: "add" })}>
+              <button type="button" class="bordered" onClick={() => setPage({ kind: "accounts" })}>
                 Add an account
               </button>
             )}
@@ -212,7 +214,6 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
               close={() => setPage({ kind: "detail", id: pageAccount.id })}
             />
           )}
-          {page.kind === "add" && <AccountForm store={store} original={null} done={navigate} close={() => setPage({ kind: "deck" })} />}
         </>
       )}
     </div>
