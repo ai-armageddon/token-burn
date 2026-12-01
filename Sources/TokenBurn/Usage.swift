@@ -1,7 +1,7 @@
 import Foundation
 
 enum Provider: String, Codable, CaseIterable, Identifiable {
-    case claude, codex, opencodego, grok
+    case claude, codex, opencodego, grok, gemini
     var id: Self { self }
     var name: String {
         switch self {
@@ -9,6 +9,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .codex: return "Codex"
         case .opencodego: return "OpenCode"
         case .grok: return "Grok"
+        case .gemini: return "Google Gemini"
         }
     }
     var dashboard: URL {
@@ -18,6 +19,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .codex: address = "https://chatgpt.com/codex/settings/usage"
         case .opencodego: address = "https://opencode.ai/console"
         case .grok: address = "https://grok.com/dashboard"
+        case .gemini: address = "https://gemini.google.com/usage"
         }
         return URL(string: address)!
     }
@@ -149,6 +151,8 @@ enum UsageFeed {
 
     static func fetch(_ provider: Provider, desktopKeys: Set<String>) -> [Observation] {
         do {
+            // Gemini reads the active source and rejects token-account selection.
+            if provider == .gemini { return try query(provider, all: false) }
             var accounts = try query(provider, all: true)
             if accounts.count == 1, accounts[0].key == nil, accounts[0].issue?.localizedCaseInsensitiveContains("no token accounts configured") == true {
                 accounts = try query(provider, all: false)

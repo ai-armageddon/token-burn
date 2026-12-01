@@ -15,6 +15,7 @@ function localInput(ms: number) {
 export function AccountForm({ store, original, done, close }: { store: Store; original: Account | null; done: (id: string | null) => void; close: () => void }) {
   const meter = original ? meterOf(original) : undefined;
   const [live, setLive] = useState(true);
+  const [loginProvider, setLoginProvider] = useState<Provider | "">("");
   const [loginEmail, setLoginEmail] = useState("");
   const [provider, setProvider] = useState<Provider>(original?.provider ?? "claude");
   const [label, setLabel] = useState(original?.label ?? "");
@@ -68,8 +69,9 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
     }
   };
 
-  const visible = store.visible;
-  const hidden = store.state.accounts.filter((a) => a.hidden);
+  const matchesProvider = (account: Account) => !loginProvider || account.provider === loginProvider;
+  const visible = store.visible.filter(matchesProvider);
+  const hidden = store.state.accounts.filter((a) => a.hidden && matchesProvider(a));
 
   return (
     <section class="panel form">
@@ -85,9 +87,6 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
       )}
       {!original && live ? (
         <>
-          <p class="callout quiet">
-            Sign in to Claude here. For Codex, OpenCode Go, or Grok, configure the account in the CodexBar CLI, then refresh and choose Add.
-          </p>
           <div class="scroll list">
             {[
               { title: "On the Deck", accounts: visible },
@@ -100,13 +99,13 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
                     <ProviderLogo provider={account.provider} size={14} />
                     <span class="caption strong ellipsis">{accountName(account)}</span>
                     <span class="caption quiet ellipsis grow">{accountLabel(account) ?? (account.manual ? "Manual" : "Default account")}</span>
-                    {!account.hidden && (
+                    {!account.hidden && !loginProvider && (
                       <>
                         <GlyphButton icon="up" help={`Move ${accountName(account)} earlier`} disabled={visible[0]?.id === account.id} onClick={() => store.moveBy(account.id, -1)} />
                         <GlyphButton icon="down" help={`Move ${accountName(account)} later`} disabled={visible.at(-1)?.id === account.id} onClick={() => store.moveBy(account.id, 1)} />
-                        <button type="button" class="link caption" onClick={() => done(account.id)}>View</button>
                       </>
                     )}
+                    {!account.hidden && <button type="button" class="link caption" onClick={() => done(account.id)}>View</button>}
                     <button
                       type="button"
                       class="bordered"
@@ -127,11 +126,19 @@ export function AccountForm({ store, original, done, close }: { store: Store; or
             class="row"
             onSubmit={(e) => {
               e.preventDefault();
-              if (email.includes("@") && !email.includes(" ")) done(store.addClaudeProfile(email));
+              if (loginProvider === "claude" && email.includes("@") && !email.includes(" ")) done(store.addClaudeProfile(email));
             }}
           >
-            <input class="grow" type="email" placeholder="Claude account email" value={loginEmail} onInput={(e) => setLoginEmail(e.currentTarget.value)} />
-            <button type="submit" class="bordered" disabled={!loginEmail.includes("@") || loginEmail.includes(" ")}>Add Claude login</button>
+            <select aria-label="Account provider" value={loginProvider} onChange={(e) => setLoginProvider(e.currentTarget.value as Provider | "")}>
+              <option value="">Choose provider</option>
+              {providers.map((p) => <option value={p} key={p}>{providerName[p]}</option>)}
+            </select>
+            {loginProvider === "claude" ? (
+              <>
+                <input class="grow" type="email" aria-label="Claude account email" placeholder="Claude account email" value={loginEmail} onInput={(e) => setLoginEmail(e.currentTarget.value)} />
+                <button type="submit" class="bordered" disabled={!loginEmail.includes("@") || loginEmail.includes(" ")}>Add login</button>
+              </>
+            ) : loginProvider && <span class="callout quiet">Connect in CodexBar, then refresh accounts.</span>}
           </form>
           <div class="row">
             <button

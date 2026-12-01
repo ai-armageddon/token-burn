@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { RunOutput, Runtime, Tool } from "./native";
 import { Store, fetchProfile, fetchProvider } from "./store";
-import { newAccount } from "./model";
+import { initialState, meterOf, newAccount, priceText } from "./model";
 
 function fakeRuntime(tools: Partial<Record<Tool, boolean>>, run: (tool: Tool, args: string[], env: Record<string, string>) => RunOutput = () => ({ code: 0, stdout: "[]", timedOut: false })) {
   const prefs = new Map<string, string>();
@@ -88,6 +88,28 @@ describe("fetching", () => {
     const rows = await fetchProvider(rt, "codex");
     expect(rows[0].reading?.meters[0].percent).toBe(10);
     expect(calls).toHaveLength(2);
+  });
+
+  test("an upgraded Deck can add and refresh the active Gemini source", async () => {
+    const { rt, calls } = fakeRuntime({ codexbar: true }, (_tool, args) => ({
+      code: 0, timedOut: false,
+      stdout: args.includes("gemini")
+        ? `[{"provider":"gemini","source":"Gemini app","usage":{"identity":{"loginMethod":"Pro"},"primary":{"usedPercent":25}}}]`
+        : "[]",
+    }));
+    const old = initialState();
+    old.accounts = old.accounts.filter((a) => a.provider !== "gemini");
+    old.accountOrder = old.accounts.map((a) => a.id).reverse();
+    await rt.saveState(JSON.stringify(old));
+    const store = await started(rt);
+    expect(store.visible.map((a) => a.id)).toEqual(old.accountOrder);
+    expect(calls.filter((args) => args.includes("gemini"))).toEqual([["codexbar", "usage", "--provider", "gemini", "--json"]]);
+    const gemini = store.state.accounts.find((a) => a.provider === "gemini")!;
+    store.showAccount(gemini.id);
+    expect(meterOf(gemini)?.percent).toBe(25);
+    expect(priceText(gemini)).toBe("$19.99/mo list");
+    const reopened = await started(rt);
+    expect(reopened.visible.map((a) => a.id)).toEqual([...old.accountOrder, gemini.id]);
   });
 
   test("empty output becomes a readable issue", async () => {

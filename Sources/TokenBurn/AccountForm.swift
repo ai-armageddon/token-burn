@@ -9,6 +9,7 @@ struct AccountForm: View {
     let close: () -> Void
     @ViewState private var live = true
     @ViewState private var loginEmail = ""
+    @ViewState private var loginProvider: Provider?
     @ViewState private var provider: Provider
     @ViewState private var label: String
     @ViewState private var tier: String
@@ -54,19 +55,27 @@ struct AccountForm: View {
                 }.pickerStyle(.segmented).labelsHidden()
             }
             if original == nil && live {
-                Text("Sign in to Claude here. For Codex, OpenCode Go, or Grok, configure the login in CodexBar, then refresh and choose Add.")
-                    .font(metrics.font(.callout)).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
                 ScrollView {
                     VStack(alignment: .leading, spacing: metrics(4)) {
-                        accountSection("On the Deck", accounts: store.visible)
-                        accountSection("Available to add", accounts: store.state.accounts.filter(\.hidden))
+                        accountSection("On the Deck", accounts: store.visible.filter { loginProvider == nil || $0.provider == loginProvider })
+                        accountSection("Available to add", accounts: store.state.accounts.filter { $0.hidden && (loginProvider == nil || $0.provider == loginProvider) })
                     }
                 }
                 HStack(spacing: metrics(8)) {
-                    TextField("Claude account email", text: $loginEmail).textFieldStyle(.roundedBorder)
-                    Button("Add Claude login") {
-                        done(store.addClaudeProfile(loginEmail.trimmingCharacters(in: .whitespacesAndNewlines)))
-                    }.disabled(!loginEmail.contains("@") || loginEmail.contains(" "))
+                    Picker("Account provider", selection: $loginProvider) {
+                        Text("Choose provider").tag(nil as Provider?)
+                        ForEach(Provider.allCases) { Text($0.name).tag(Optional($0)) }
+                    }.pickerStyle(.menu).labelsHidden().fixedSize()
+                    if loginProvider == .claude {
+                        TextField("Claude account email", text: $loginEmail).textFieldStyle(.roundedBorder)
+                        Button("Add login") {
+                            done(store.addClaudeProfile(loginEmail.trimmingCharacters(in: .whitespacesAndNewlines)))
+                        }.disabled(!loginEmail.contains("@") || loginEmail.contains(" "))
+                    } else if loginProvider != nil {
+                        Text("Connect in CodexBar, then refresh accounts.")
+                            .font(metrics.font(.callout)).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if loginProvider != .claude { Spacer(minLength: 0) }
                 }
                 if let connectionMessage { Text(connectionMessage).font(metrics.font(.caption1)).foregroundStyle(.orange) }
                 HStack(spacing: metrics(8)) {
@@ -161,13 +170,15 @@ struct AccountForm: View {
                     Text(account.accountLabel ?? (account.manual ? "Manual" : "Default account"))
                         .font(metrics.font(.callout)).foregroundStyle(Color.quiet).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    if !account.hidden {
+                    if !account.hidden && loginProvider == nil {
                         GlyphButton(symbol: "chevron.up", help: "Move \(account.name) earlier") {
                             store.move(account.id, by: -1)
                         }.disabled(store.visible.first?.id == account.id)
                         GlyphButton(symbol: "chevron.down", help: "Move \(account.name) later") {
                             store.move(account.id, by: 1)
                         }.disabled(store.visible.last?.id == account.id)
+                    }
+                    if !account.hidden {
                         Button("View") { done(account.id) }.buttonStyle(.link).font(metrics.font(.callout))
                     }
                     Button(account.hidden ? "Add" : "Remove") {

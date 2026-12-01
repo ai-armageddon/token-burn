@@ -16,6 +16,18 @@ struct UsageTests {
         #expect(reading.meters.first?.reset != nil)
     }
 
+    @Test func geminiWebReadingShowsAllowanceAndExactProPrice() throws {
+        let rows = try read(#"[{"provider":"gemini","source":"Gemini app","rateWindowLabels":{"primary":"5-hour","secondary":"Weekly"},"usage":{"identity":{"loginMethod":"Pro"},"primary":{"usedPercent":25},"secondary":{"usedPercent":0,"resetsAt":"2026-12-01T00:00:00Z"}}}]"#, provider: .gemini)
+        var state = SavedState()
+        state.merge(rows, for: .gemini)
+        let account = try #require(state.visibleAccounts.first { $0.provider == .gemini })
+        #expect(account.meter?.remainingText == "75%")
+        #expect(account.innerMeter?.title == "Weekly")
+        #expect(account.innerMeter?.reset != nil)
+        #expect(account.priceText == "$19.99/mo list")
+        #expect(ListPlan.lookup("Paid", provider: .gemini) == nil)
+    }
+
     @Test func testDuplicateProviderKeepsCustomizationsAndCacheThroughErrors() throws {
         let data = #"[{"account":"studio","provider":"claude","usage":{"primary":{"usedPercent":17},"extraRateWindows":[{"id":"model","title":"Model","window":{"usedPercent":32}}]}},{"account":"home","provider":"claude","usage":{"primary":{"usedPercent":62}}}]"#
         let observations = try read(data)
@@ -72,11 +84,12 @@ struct UsageTests {
         original.explicitExtraAccounts = nil
         var migrated = try JSONDecoder().decode(SavedState.self, from: JSONEncoder().encode(original))
         migrated.migrateAccountVisibility()
-        #expect(migrated.accounts[4].hidden)
-        #expect(!migrated.accounts[5].hidden)
-        migrated.accounts[4].hidden = false
+        let second = try #require(migrated.accounts.firstIndex { $0.key == "claude-desktop:second" })
+        #expect(migrated.accounts[second].hidden)
+        #expect(migrated.accounts.last?.hidden == false)
+        migrated.accounts[second].hidden = false
         migrated.migrateAccountVisibility()
-        #expect(!migrated.accounts[4].hidden)
+        #expect(!migrated.accounts[second].hidden)
     }
 
     @Test func concentricRingsUseDistinctMeasuredWindows() throws {
@@ -157,10 +170,10 @@ struct UsageTests {
         let hidden = Account(provider: .claude, hidden: true)
         state.accounts.append(hidden)
         let ids = state.visibleAccounts.map(\.id)
-        state.accountOrder = [ids[0], hidden.id, ids[1], ids[2], ids[3]]
+        state.accountOrder = [ids[0], hidden.id] + ids.dropFirst()
         let movedLater = state.move(ids[0], to: ids[3])
         #expect(movedLater)
-        #expect(state.visibleAccounts.map(\.id) == [ids[1], ids[2], ids[3], ids[0]])
+        #expect(state.visibleAccounts.map(\.id) == [ids[1], ids[2], ids[3], ids[0]] + ids.dropFirst(4))
         #expect(state.accountOrder?[1] == hidden.id)
         let movedHidden = state.move(hidden.id, to: ids[0])
         #expect(!movedHidden)

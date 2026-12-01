@@ -72,11 +72,12 @@ describe("usage feed", () => {
     original.explicitExtraAccounts = null;
     const migrated = roundTrip(original);
     migrateAccountVisibility(migrated);
-    expect(migrated.accounts[4].hidden).toBe(true);
-    expect(migrated.accounts[5].hidden).toBe(false);
-    migrated.accounts[4].hidden = false;
+    const second = migrated.accounts.find((a) => a.key === "claude-desktop:second")!;
+    expect(second.hidden).toBe(true);
+    expect(migrated.accounts.at(-1)!.hidden).toBe(false);
+    second.hidden = false;
     migrateAccountVisibility(migrated);
-    expect(migrated.accounts[4].hidden).toBe(false);
+    expect(second.hidden).toBe(false);
   });
 
   test("concentric rings use distinct measured windows", () => {
@@ -153,9 +154,9 @@ describe("usage feed", () => {
     const hidden = newAccount("claude", { hidden: true });
     state.accounts.push(hidden);
     const ids = visibleAccounts(state).map((a) => a.id);
-    state.accountOrder = [ids[0], hidden.id, ids[1], ids[2], ids[3]];
+    state.accountOrder = [ids[0], hidden.id, ...ids.slice(1)];
     expect(moveTo(state, ids[0], ids[3])).toBe(true);
-    expect(visibleAccounts(state).map((a) => a.id)).toEqual([ids[1], ids[2], ids[3], ids[0]]);
+    expect(visibleAccounts(state).map((a) => a.id)).toEqual([ids[1], ids[2], ids[3], ids[0], ...ids.slice(4)]);
     expect(state.accountOrder![1]).toBe(hidden.id);
     expect(moveTo(state, hidden.id, ids[0])).toBe(false);
     expect(moveTo(state, ids[1], ids[1])).toBe(false);

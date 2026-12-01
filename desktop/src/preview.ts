@@ -19,6 +19,9 @@ const reports: Record<string, unknown[]> = {
   opencodego: [
     { provider: "opencodego", source: "api", usage: { loginMethod: "Go Plus", updatedAt: now, primary: { usedPercent: 62, windowMinutes: 43200, resetsAt: iso(300 * hour) } } },
   ],
+  gemini: [
+    { provider: "gemini", source: "Gemini app", rateWindowLabels: { primary: "5-hour", secondary: "Weekly" }, usage: { identity: { loginMethod: "Pro" }, updatedAt: now, primary: { usedPercent: 25, windowMinutes: 300, resetsAt: iso(2 * hour) }, secondary: { usedPercent: 12, windowMinutes: 10080, resetsAt: iso(50 * hour) } } },
+  ],
   grok: [
     { provider: "grok", source: "rpc", usage: { loginMethod: "SuperGrok", updatedAt: now, primary: { usedPercent: 8, windowMinutes: 10080, resetsAt: iso(150 * hour) } } },
   ],

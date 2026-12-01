@@ -121,6 +121,10 @@ final class Store: ObservableObject {
             if FileManager.default.fileExists(atPath: file.path) {
                 state = try JSONDecoder().decode(SavedState.self, from: Data(contentsOf: file))
                 state.migrateAccountVisibility()
+                if !state.accounts.contains(where: { $0.provider == .gemini && !$0.manual }) {
+                    state.accounts.append(Account(provider: .gemini, hidden: true))
+                    save()
+                }
             }
         } catch {
             canSave = false

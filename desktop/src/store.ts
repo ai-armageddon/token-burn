@@ -46,6 +46,10 @@ export class Store {
       if (text) {
         this.state = { ...initialState(), ...JSON.parse(text) };
         migrateAccountVisibility(this.state);
+        if (!this.state.accounts.some((a) => a.provider === "gemini" && !a.manual)) {
+          this.state.accounts.push(newAccount("gemini", { hidden: true }));
+          await this.save();
+        }
       }
     } catch {
       this.canSave = false;
@@ -264,6 +268,8 @@ async function query(rt: Runtime, provider: Provider, all: boolean): Promise<Obs
 
 export async function fetchProvider(rt: Runtime, provider: Provider): Promise<Observation[]> {
   try {
+    // Gemini reads the active source and rejects token-account selection.
+    if (provider === "gemini") return await query(rt, provider, false);
     let accounts = await query(rt, provider, true);
     if (accounts.length === 1 && accounts[0].key == null && /no token accounts configured/i.test(accounts[0].issue ?? "")) {
       accounts = await query(rt, provider, false);

@@ -2,7 +2,7 @@
 // sync: Usage.swift, Store.swift (SavedState), BankedResets.swift,
 // Subscription.swift and ResetCountdown.swift.
 
-export const providers = ["claude", "codex", "opencodego", "grok"] as const;
+export const providers = ["claude", "codex", "opencodego", "grok", "gemini"] as const;
 export type Provider = (typeof providers)[number];
 
 export const providerName: Record<Provider, string> = {
@@ -10,6 +10,7 @@ export const providerName: Record<Provider, string> = {
   codex: "Codex",
   opencodego: "OpenCode",
   grok: "Grok",
+  gemini: "Google Gemini",
 };
 
 export const dashboard: Record<Provider, string> = {
@@ -17,6 +18,7 @@ export const dashboard: Record<Provider, string> = {
   codex: "https://chatgpt.com/codex/settings/usage",
   opencodego: "https://opencode.ai/console",
   grok: "https://grok.com/dashboard",
+  gemini: "https://gemini.google.com/usage",
 };
 
 /** Dates are epoch milliseconds so saved state stays plain JSON. */
@@ -420,6 +422,14 @@ export function lookupPlan(raw: string, provider: Provider): ListPlan | undefine
         promax: ["Pro 500", 500], pro500: ["Pro 500", 500], chatgptpro500: ["Pro 500", 500],
         pro200: ["Pro 200", 200], chatgptpro200: ["Pro 200", 200],
         prolite: ["Pro 100", 100], pro100: ["Pro 100", 100], chatgptpro100: ["Pro 100", 100],
+      },
+    },
+    gemini: {
+      url: () => "https://one.google.com/about/google-ai-plans/?gl=US",
+      rates: {
+        free: ["Free", 0], googleaiplus: ["Google AI Plus", 9.99],
+        pro: ["Google AI Pro", 19.99], googleaipro: ["Google AI Pro", 19.99],
+        geminicodeassistingoogleoneaipro: ["Google AI Pro", 19.99], googleaiultra5x: ["Google AI Ultra 5x", 99.99],
       },
     },
     grok: {

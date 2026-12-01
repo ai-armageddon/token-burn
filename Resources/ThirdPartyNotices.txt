@@ -1,6 +1,6 @@
 Token Burn third-party notices
 
-The Claude, Codex and Grok icons are derived from assets bundled by CodexBar.
+The Claude, Codex, Gemini and Grok icons are derived from assets bundled by CodexBar.
 CodexBar documents the original Codex product artwork and Claude color variant at
 https://github.com/steipete/CodexBar/blob/v0.84.0/docs/provider-brand-icons.md
 

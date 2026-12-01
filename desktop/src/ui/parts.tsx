@@ -8,10 +8,11 @@ import {
 import { Icon, IconName } from "./icons";
 import claude from "../logos/claude.png";
 import codex from "../logos/codex.png";
+import gemini from "../logos/gemini.png";
 import grok from "../logos/grok.png";
 import opencodego from "../logos/opencodego.png";
 
-const logos: Record<Provider, string> = { claude, codex, grok, opencodego };
+const logos: Record<Provider, string> = { claude, codex, grok, opencodego, gemini };
 
 export const open = (url: string) => void openUrl(url).catch(() => undefined);
 

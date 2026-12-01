@@ -4,12 +4,12 @@ import Foundation
 /// names only. Usage caps, balances and extra-credit spend are separate figures.
 struct ListPlan {
     let name: String
-    let dollars: Int
+    let dollars: Decimal
     let source: URL
 
     static func lookup(_ raw: String, provider: Provider) -> ListPlan? {
         let key = raw.lowercased().filter { $0.isLetter || $0.isNumber }
-        let rate: (String, Int)
+        let rate: (String, Decimal)
         let url: String
         switch provider {
         case .claude:
@@ -34,6 +34,15 @@ struct ListPlan {
             case "promax", "pro500", "chatgptpro500": rate = ("Pro 500", 500)
             case "pro200", "chatgptpro200": rate = ("Pro 200", 200)
             case "prolite", "pro100", "chatgptpro100": rate = ("Pro 100", 100)
+            default: return nil
+            }
+        case .gemini:
+            url = "https://one.google.com/about/google-ai-plans/?gl=US"
+            switch key {
+            case "free": rate = ("Free", 0)
+            case "googleaiplus": rate = ("Google AI Plus", 999 / 100)
+            case "pro", "googleaipro", "geminicodeassistingoogleoneaipro": rate = ("Google AI Pro", 1999 / 100)
+            case "googleaiultra5x": rate = ("Google AI Ultra 5x", 9999 / 100)
             default: return nil
             }
         case .grok:
@@ -61,7 +70,7 @@ extension Account {
     var tierName: String? { listPlan?.name ?? tier }
     var priceText: String? { customPrice ?? listPlan.map { "$\($0.dollars)/mo list" } }
     var badgeAmount: Decimal? {
-        guard let customPrice else { return listPlan.map { Decimal($0.dollars) } }
+        guard let customPrice else { return listPlan?.dollars }
         // Accept a single billed amount; mixed or ambiguous descriptions keep their full text in details.
         let price = customPrice.trimmingCharacters(in: .whitespacesAndNewlines)
         let pattern = #"^(?:[A-Za-z]{3}\s*|US)?[$€£¥₹]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(?:[A-Za-z]{3}\b)?(?:\s*(?:/|per\s+)\s*[A-Za-z]+)?$"#
