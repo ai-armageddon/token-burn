@@ -30,11 +30,46 @@ const reports: Record<string, unknown[]> = {
 let installed = !flags.has("setup");
 const store: Record<string, string> = {};
 
+// The browser has no native menu or app process. Keep the tab open on Quit.
+export const closed = sessionStorage.getItem("preview-quit") === "1";
+if (closed) {
+  sessionStorage.removeItem("preview-quit");
+  const reopen = document.createElement("button");
+  reopen.className = "bordered";
+  reopen.textContent = "Reopen Token Burn preview";
+  reopen.onclick = () => location.reload();
+  document.body.replaceChildren(reopen);
+}
+
+function showAppMenu(x: number, y: number) {
+  const menu = document.createElement("dialog");
+  menu.className = "removal-dialog";
+  menu.setAttribute("aria-label", "Token Burn");
+  menu.style.cssText = "margin:0; width:max-content; padding:5px";
+  menu.innerHTML = `<form method="dialog" style="display:grid;gap:4px">
+    <button class="bordered" value="restart">Restart Token Burn</button>
+    <button class="bordered" value="quit">Quit Token Burn</button>
+  </form>`;
+  menu.onclick = (e) => { if (e.target === menu) menu.close(); };
+  menu.onkeydown = (e) => e.stopPropagation();
+  menu.onclose = () => {
+    menu.remove();
+    if (menu.returnValue === "quit") sessionStorage.setItem("preview-quit", "1");
+    if (menu.returnValue) location.reload();
+  };
+  document.body.append(menu);
+  menu.showModal();
+  menu.style.left = `${Math.min(x, innerWidth - menu.offsetWidth)}px`;
+  menu.style.top = `${Math.min(y, innerHeight - menu.offsetHeight)}px`;
+}
+
 mockWindows("deck");
 mockIPC(
   async (cmd, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
     switch (cmd) {
+      case "show_app_menu":
+        return showAppMenu(Number(args.x), Number(args.y));
       case "platform_info":
         return {
           os: flags.has("windows") || flags.has("nowsl") ? "windows" : "linux",

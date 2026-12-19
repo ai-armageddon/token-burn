@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { RunOutput, Runtime, Tool } from "./native";
 import { Store, fetchProfile, fetchProvider } from "./store";
 import { initialState, meterOf, newAccount, priceText } from "./model";
+import { deckLayout } from "./layout";
 
 function fakeRuntime(tools: Partial<Record<Tool, boolean>>, run: (tool: Tool, args: string[], env: Record<string, string>) => RunOutput = () => ({ code: 0, stdout: "[]", timedOut: false })) {
   const prefs = new Map<string, string>();
@@ -39,6 +40,31 @@ async function started(rt: Runtime) {
   await store.start();
   return store;
 }
+
+describe("Deck layout", () => {
+  test("vertical mode persists independently of compact mode and account data", async () => {
+    const { rt } = fakeRuntime({});
+    rt.setPref("TokenBurnCompactMode", "1");
+    const first = new Store(rt);
+    expect(first.vertical).toBe(false);
+    first.toggleVertical();
+    const reopened = new Store(rt);
+    expect(reopened.vertical).toBe(true);
+    reopened.toggleVertical();
+    expect(new Store(rt).vertical).toBe(false);
+    expect(rt.getPref("TokenBurnCompactMode")).toBe("1");
+    expect(await rt.loadState()).toBeNull();
+  });
+
+  test.each([false, true])("vertical rows fit without moving the pager (compact=%s)", (compact) => {
+    const layout = (accounts: number) => deckLayout(accounts, compact, true);
+    expect(layout(0)).toEqual(layout(1));
+    expect(layout(3).height - layout(1).height).toBe(compact ? 96 : 136);
+    expect(layout(5)).toMatchObject(compact ? { width: 132, height: 309 } : { width: 298, height: 419 });
+    expect(layout(6).height - layout(5).height).toBe(compact ? 24 : 0);
+    expect(layout(6)).toEqual(layout(10));
+  });
+});
 
 describe("dependency setup", () => {
   test("missing tool prompts once and can be reopened", async () => {

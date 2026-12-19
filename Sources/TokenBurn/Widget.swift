@@ -9,16 +9,22 @@ struct Widget: View {
     @ObservedObject var store: Store
     let resize: (CGSize) -> Void
     let minimize: () -> Void
-    @AppStorage("TokenBurnCompactMode") private var prefersCompact = false
-    private var compact: Bool { prefersCompact && page == .deck && store.setupTool == nil }
-    private var size: CGSize { CGSize(width: compact ? 298 : 428, height: height) }
+    let showAppMenu: (CGPoint) -> Void
+    @ViewState private var powerMenuAnchor: CGPoint = .zero
+    @AppStorage(DeckLayout.compactKey) private var prefersCompact = false
+    @AppStorage(DeckLayout.verticalKey) private var prefersVertical = false
+    private var showingDeck: Bool { page == .deck && store.setupTool == nil }
+    private var layout: DeckLayout {
+        DeckLayout(vertical: prefersVertical && showingDeck, compact: prefersCompact && showingDeck, accountCount: store.visible.count)
+    }
+    private var size: CGSize { CGSize(width: layout.width, height: height) }
     @ViewState private var page: PanelPage = .deck
     @ViewState private var group = 0
-    private var groupCount: Int { max(1, (store.visible.count + 4) / 5) }
+    private var groupCount: Int { max(1, (store.visible.count + DeckLayout.pageSize - 1) / DeckLayout.pageSize) }
     private var height: CGFloat {
         if store.setupTool != nil { return 276 }
         switch page {
-        case .deck: return compact ? (groupCount > 1 ? 140 : 120) : 241
+        case .deck: return layout.size.height
         case .detail: return 505
         case .edit: return 535
         case .accounts: return 428
@@ -26,42 +32,7 @@ struct Widget: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: metrics(3)) {
-                HStack(spacing: metrics(5)) {
-                    Canvas { context, _ in
-                        for x in [0, 4] {
-                            for y in [0, 4, 8] {
-                                let dot = CGRect(x: metrics(CGFloat(x)), y: metrics(CGFloat(y)), width: metrics(2), height: metrics(2))
-                                context.fill(Path(ellipseIn: dot), with: .color(.quiet))
-                            }
-                        }
-                    }.frame(width: metrics(7), height: metrics(10)).accessibilityHidden(true)
-                    Image(nsImage: TokenBurnMark.image).resizable().renderingMode(.original)
-                        .frame(width: metrics(compact ? 16 : 22), height: metrics(compact ? 16 : 22))
-                        .accessibilityHidden(true)
-                    if !compact { Text("TOKEN BURN").font(.system(size: metrics(14), weight: .black)).tracking(metrics(-0.5)) }
-                    if !compact { Divider().frame(height: metrics(12)).padding(.horizontal, metrics(2)) }
-                    Text(store.setupTool == nil ? "Deck" : "Setup").font(.system(size: metrics(compact ? 11 : 13), weight: .semibold))
-                        .foregroundStyle(Color.quiet)
-                    Spacer(minLength: 0)
-                }.frame(maxHeight: .infinity).overlay { WindowDragArea().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                GlyphButton(symbol: "minus", help: "Minimize Token Burn", action: minimize)
-                GlyphButton(symbol: compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
-                            help: compact ? "Expand widget" : "Make widget compact") {
-                    prefersCompact = !compact
-                    page = .deck
-                }
-                .disabled(store.setupTool != nil)
-                GlyphButton(symbol: store.state.pinned ? "pin.fill" : "pin", help: store.state.pinned ? "Unpin window" : "Keep above other windows", lit: store.state.pinned) {
-                    store.setPinned(!store.state.pinned)
-                }
-                GlyphButton(symbol: "arrow.clockwise", help: store.needsCodexBar ? "Set up live tracking" : "Refresh all accounts") { store.userRefresh() }
-                    .disabled(!store.refreshing.isEmpty)
-                GlyphButton(symbol: "gearshape", help: "Account settings", lit: page == .accounts) {
-                    if store.setupTool != nil { store.dismissSetup() }
-                    page = page == .accounts ? .deck : .accounts
-                }
-            }.padding(.horizontal, metrics(compact ? 9 : 15)).frame(height: metrics(compact ? 30 : 44))
+            topBar
             Rectangle().fill(.white.opacity(0.08)).frame(height: metrics(1))
             if let tool = store.setupTool {
                 DependencySetup(store: store, tool: tool)
@@ -91,33 +62,116 @@ struct Widget: View {
             } message: { Text(store.storageIssue ?? "") }
     }
 
+    private var topBar: some View {
+        Group {
+            if layout.slim {
+                VStack(spacing: metrics(2)) {
+                    HStack(spacing: metrics(3)) { windowControls }
+                    HStack(spacing: metrics(3)) { accountControls }
+                }.padding(.vertical, metrics(3))
+            } else {
+                HStack(spacing: metrics(3)) {
+                    windowControls
+                    accountControls
+                }
+            }
+        }.padding(.horizontal, metrics(layout.headerInset)).frame(height: metrics(layout.headerHeight))
+    }
+
+    @ViewBuilder private var windowControls: some View {
+        let layout = self.layout
+        let narrow = layout.compact || layout.vertical
+        HStack(spacing: metrics(layout.slim ? 4 : 5)) {
+            Canvas { context, _ in
+                for x in [0, 4] {
+                    for y in [0, 4, 8] {
+                        let dot = CGRect(x: metrics(CGFloat(x)), y: metrics(CGFloat(y)), width: metrics(2), height: metrics(2))
+                        context.fill(Path(ellipseIn: dot), with: .color(.quiet))
+                    }
+                }
+            }.frame(width: metrics(7), height: metrics(10)).accessibilityHidden(true)
+            Image(nsImage: TokenBurnMark.image).resizable().renderingMode(.original)
+                .frame(width: metrics(narrow ? 16 : 22), height: metrics(narrow ? 16 : 22))
+                .accessibilityHidden(true)
+            if !narrow { Text("TOKEN BURN").font(.system(size: metrics(14), weight: .black)).tracking(metrics(-0.5)) }
+            if !narrow { Divider().frame(height: metrics(12)).padding(.horizontal, metrics(2)) }
+            if !layout.slim {
+                Text(store.setupTool == nil ? "Deck" : "Setup").font(.system(size: metrics(narrow ? 11 : 13), weight: .semibold))
+                    .foregroundStyle(Color.quiet)
+                Spacer(minLength: 0)
+            }
+        }.frame(maxHeight: .infinity).overlay { WindowDragArea().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        GlyphButton(symbol: "minus", help: "Minimize Token Burn", action: minimize)
+        GlyphButton(symbol: layout.compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
+                    help: layout.compact ? "Expand widget" : "Make widget compact") {
+            prefersCompact = !layout.compact
+            page = .deck
+        }
+        .disabled(store.setupTool != nil)
+        if showingDeck {
+            GlyphButton(symbol: layout.vertical ? "rectangle.split.2x1" : "rectangle.split.1x2",
+                        help: layout.vertical ? "Switch to horizontal layout" : "Switch to vertical layout",
+                        lit: layout.vertical) {
+                prefersVertical.toggle()
+            }
+        }
+    }
+
+    @ViewBuilder private var accountControls: some View {
+        GlyphButton(symbol: store.state.pinned ? "pin.fill" : "pin", help: store.state.pinned ? "Unpin window" : "Keep above other windows", lit: store.state.pinned) {
+            store.setPinned(!store.state.pinned)
+        }
+        GlyphButton(symbol: "arrow.clockwise", help: store.needsCodexBar ? "Set up live tracking" : "Refresh all accounts") { store.userRefresh() }
+            .disabled(!store.refreshing.isEmpty)
+        GlyphButton(symbol: "gearshape", help: "Account settings", lit: page == .accounts) {
+            if store.setupTool != nil { store.dismissSetup() }
+            page = page == .accounts ? .deck : .accounts
+        }
+        GlyphButton(symbol: "power", help: "Restart or quit Token Burn") { showAppMenu(powerMenuAnchor) }
+            .onGeometryChange(for: CGPoint.self) { proxy in
+                let frame = proxy.frame(in: .global)
+                return CGPoint(x: frame.minX, y: frame.maxY)
+            } action: { powerMenuAnchor = $0 }
+    }
+
     @ViewBuilder private var deckContents: some View {
-        HStack(spacing: metrics(6)) {
-            let accounts = Array(store.visible.dropFirst(min(group, groupCount - 1) * 5).prefix(5))
+        let layout = self.layout
+        let stack = layout.vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: metrics(6)))
+        let accounts = Array(store.visible.dropFirst(min(group, groupCount - 1) * DeckLayout.pageSize).prefix(DeckLayout.pageSize))
+        stack {
             ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
                 let duplicates = store.visible.filter { $0.provider == account.provider }.count > 1
-                RingTile(account: account, width: compact ? 54 : (store.visible.count >= 5 ? 76 : 95), compact: compact, subtitle: subtitle(account, duplicates: duplicates), selected: page == .detail(account.id), drop: { dragged in
+                RingTile(account: account, layout: layout, subtitle: subtitle(account, duplicates: duplicates), selected: page == .detail(account.id), drop: { dragged in
                     withAnimation(.easeOut(duration: 0.16)) { store.move(dragged, to: account.id) }
                 }) {
                     page = page == .detail(account.id) ? .deck : .detail(account.id)
                 }
-                .overlay(alignment: .trailing) {
-                    if index + 1 < accounts.count, accounts[index + 1].provider != account.provider {
-                        Rectangle().fill(.white.opacity(0.22)).frame(width: metrics(1), height: metrics(compact ? 38 : 62))
-                            .offset(x: metrics(3.5)).allowsHitTesting(false)
+                .overlay(alignment: layout.vertical ? .bottom : .trailing) {
+                    if index + 1 < accounts.count {
+                        if layout.vertical {
+                            Rectangle().fill(.white.opacity(0.08)).frame(height: metrics(1))
+                                .padding(.horizontal, metrics(6)).allowsHitTesting(false)
+                        } else if accounts[index + 1].provider != account.provider {
+                            Rectangle().fill(.white.opacity(0.22)).frame(width: metrics(1), height: metrics(layout.compact ? 38 : 62))
+                                .offset(x: metrics(3.5)).allowsHitTesting(false)
+                        }
                     }
                 }
             }
             if store.visible.isEmpty {
-                Button("Add an account") { page = .accounts }.buttonStyle(.bordered)
+                Button(layout.slim ? "Add account" : "Add an account") { page = .accounts }.buttonStyle(.bordered)
             }
-        }.frame(maxWidth: .infinity).frame(height: metrics(compact ? 89 : 168))
-        if !compact || groupCount > 1 {
+        }.frame(maxWidth: .infinity)
+            .padding(.vertical, metrics(layout.vertical ? (layout.compact ? 4 : 6) : 0))
+            .frame(height: metrics(layout.tilesHeight), alignment: layout.vertical && !accounts.isEmpty ? .top : .center)
+        if layout.footerHeight > 0 {
             HStack(spacing: metrics(5)) {
-                Circle().fill(store.refreshing.isEmpty ? Color.quiet : Color.signal).frame(width: metrics(5), height: metrics(5))
-                Text(store.refreshing.isEmpty ? "\(store.visible.count) \(store.visible.count == 1 ? "account" : "accounts")" : "Refreshing…")
-                Spacer()
-                Text("AUTO 5 MIN").tracking(metrics(0.6)).foregroundStyle(Color.quiet)
+                if !layout.slim {
+                    Circle().fill(store.refreshing.isEmpty ? Color.quiet : Color.signal).frame(width: metrics(5), height: metrics(5))
+                    Text(store.refreshing.isEmpty ? "\(store.visible.count) \(store.visible.count == 1 ? "account" : "accounts")" : "Refreshing…")
+                    Spacer()
+                    Text("AUTO 5 MIN").tracking(metrics(0.6)).foregroundStyle(Color.quiet)
+                }
                 if groupCount > 1 {
                     Button { group -= 1 } label: { Image(systemName: "chevron.left") }.disabled(group == 0).help("Previous accounts")
                         .overlay {
@@ -134,7 +188,7 @@ struct Widget: View {
                         }
                 }
             }.font(.system(size: metrics(9), weight: .medium, design: .monospaced)).foregroundStyle(Color.quiet).buttonStyle(.plain)
-                .padding(.horizontal, metrics(18)).frame(height: metrics(compact ? 20 : 28))
+                .padding(.horizontal, metrics(18)).frame(height: metrics(layout.footerHeight))
         }
         if page != .deck {
             Divider()
@@ -158,7 +212,7 @@ struct Widget: View {
     private func dropOnPageArrow(_ id: UUID, step: Int) -> Bool {
         let next = group + step
         guard (0..<groupCount).contains(next) else { return false }
-        let index = step > 0 ? next * 5 : next * 5 + 4
+        let index = step > 0 ? next * DeckLayout.pageSize : (next + 1) * DeckLayout.pageSize - 1
         let accounts = store.visible
         guard accounts.indices.contains(index), store.move(id, to: accounts[index].id) else { return false }
         group = next
@@ -167,7 +221,7 @@ struct Widget: View {
 
     private func navigate(_ id: UUID?) {
         if let id, let index = store.visible.firstIndex(where: { $0.id == id }) {
-            group = index / 5
+            group = index / DeckLayout.pageSize
             page = .detail(id)
         } else { page = .deck }
     }

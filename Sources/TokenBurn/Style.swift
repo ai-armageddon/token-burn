@@ -117,72 +117,19 @@ private struct AllowanceArc: View {
 struct RingTile: View {
     @Environment(\.deckMetrics) private var metrics
     let account: Account
-    let width: CGFloat
-    let compact: Bool
+    let layout: DeckLayout
+    private var compact: Bool { layout.compact }
     let subtitle: String
     let selected: Bool
     let drop: (UUID) -> Bool
     let action: () -> Void
     @ViewState private var over = false
     var body: some View {
-        let meter = account.meter
-        let diameter: CGFloat = compact ? 38 : 52
-        let bank = account.reading?.bankedResets?.available(at: Date())
         Button(action: action) {
-            VStack(spacing: 0) {
-                HStack(spacing: metrics(compact ? 2 : 4)) {
-                    if let amount = account.badgeAmount {
-                        let color: Color = amount >= 500 ? Color(rgb: 0xB680FF) : amount >= 200 ? .signal : amount >= 100 ? Color(rgb: 0xFFBC26) : Color(rgb: 0x44ADFF)
-                        Text(NSDecimalNumber(decimal: amount).stringValue)
-                            .fontWeight(.bold).foregroundStyle(color).padding(.horizontal, metrics(compact ? 2 : 3)).padding(.vertical, metrics(1))
-                            .overlay { Capsule().strokeBorder(color.opacity(0.65), lineWidth: metrics(0.7)) }
-                    }
-                    TimelineView(.everyMinute) { timeline in
-                        let countdown = ResetCountdown(reset: meter?.reset, now: timeline.date)
-                        HStack(spacing: metrics(1)) {
-                            Image(systemName: "clock").imageScale(.small)
-                            Text(compact ? countdown.compactText : countdown.text)
-                        }.foregroundStyle(countdown.color)
-                    }
-                }.font(.system(size: metrics(compact ? 7.5 : 9), weight: .semibold, design: .monospaced))
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .frame(height: metrics(compact ? 12 : 14)).padding(.bottom, metrics(compact ? 3 : 5))
-                ZStack {
-                    AllowanceArc(meter: meter, lineWidth: metrics(compact ? 3 : 4), stale: account.stale)
-                    if let inner = account.innerMeter {
-                        AllowanceArc(meter: inner, lineWidth: metrics(compact ? 2.5 : 3), stale: account.stale || (inner.reset ?? .distantFuture) <= Date())
-                            .padding(metrics(compact ? 5 : 7))
-                    }
-                    ProviderLogo(provider: account.provider, size: compact ? 15 : 21)
-                }.frame(width: metrics(diameter), height: metrics(diameter))
-                .overlay(alignment: .topTrailing) {
-                    if let bank, bank.count > 0 {
-                        Circle().fill(Color.signal).frame(width: metrics(9), height: metrics(9))
-                            .overlay { Circle().stroke(Color.surface, lineWidth: metrics(2)) }
-                            .offset(x: metrics(2), y: metrics(-2))
-                    }
-                }.padding(.bottom, metrics(compact ? 5 : 7))
-                if !compact {
-                    Text(account.name).font(.system(size: metrics(12), weight: .semibold)).lineLimit(1).minimumScaleFactor(0.83)
-                        .foregroundStyle(Color.ink)
-                }
-                Text(meter.map { "\($0.remainingText) left" } ?? "—")
-                    .font(.system(size: metrics(compact ? 9 : 10), weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.82)
-                if !compact {
-                    Text(subtitle).font(.system(size: metrics(9), weight: .medium, design: .monospaced)).lineLimit(1)
-                        .foregroundStyle((account.issue != nil || account.stale) ? .orange : Color.quiet)
-                        .padding(.top, metrics(1))
-                    VStack(spacing: metrics(1)) {
-                        Text(account.tierName ?? "Tier unknown").fontWeight(.medium)
-                        if let price = account.priceText { Text(price) }
-                    }
-                    .font(.system(size: metrics(10))).foregroundStyle(Color.quiet)
-                    .lineLimit(1).truncationMode(.tail)
-                    .frame(height: metrics(26), alignment: .top).padding(.top, metrics(3))
-                }
-            }.padding(.horizontal, metrics(2)).frame(width: metrics(width), height: metrics(compact ? 79 : 157))
+            Group {
+                if layout.vertical { accountRow }
+                else { accountColumn }
+            }.frame(width: metrics(layout.tileWidth), height: metrics(layout.tileHeight))
                 .background(selected || over ? Color.white.opacity(selected ? 0.10 : 0.06) : .clear, in: RoundedRectangle(cornerRadius: metrics(10)))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -195,6 +142,96 @@ struct RingTile: View {
         .accessibilityHint(tooltip)
         .help(tooltip)
     }
+
+    private var accountRow: some View {
+        HStack(spacing: metrics(compact ? 7 : 12)) {
+            ring
+            if !compact {
+                VStack(alignment: .leading, spacing: metrics(3)) {
+                    Text(account.name).font(.system(size: metrics(14), weight: .semibold))
+                    Text(subtitle).font(.system(size: metrics(10), weight: .medium, design: .monospaced))
+                        .foregroundStyle((account.issue != nil || account.stale) ? .orange : Color.quiet)
+                    Text([account.tierName ?? "Tier unknown", account.priceText].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: metrics(10))).foregroundStyle(Color.quiet)
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: compact ? .center : .trailing, spacing: metrics(compact ? 4 : 6)) {
+                Text(account.meter.map { "\($0.remainingText) left" } ?? "—")
+                    .font(.system(size: metrics(compact ? 10 : 13), weight: .semibold, design: .monospaced))
+                    .lineLimit(1).minimumScaleFactor(0.82)
+                metadata
+            }.frame(width: metrics(compact ? 68 : 85), alignment: compact ? .center : .trailing)
+        }.padding(.horizontal, metrics(compact ? 4 : 9))
+    }
+
+    private var accountColumn: some View {
+        VStack(spacing: 0) {
+            metadata
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: metrics(compact ? 12 : 14)).padding(.bottom, metrics(compact ? 3 : 5))
+            ring.padding(.bottom, metrics(compact ? 5 : 7))
+            if !compact {
+                Text(account.name).font(.system(size: metrics(12), weight: .semibold)).lineLimit(1).minimumScaleFactor(0.83)
+                    .foregroundStyle(Color.ink)
+            }
+            Text(account.meter.map { "\($0.remainingText) left" } ?? "—")
+                .font(.system(size: metrics(compact ? 9 : 10), weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.82)
+            if !compact {
+                Text(subtitle).font(.system(size: metrics(9), weight: .medium, design: .monospaced)).lineLimit(1)
+                    .foregroundStyle((account.issue != nil || account.stale) ? .orange : Color.quiet)
+                    .padding(.top, metrics(1))
+                VStack(spacing: metrics(1)) {
+                    Text(account.tierName ?? "Tier unknown").fontWeight(.medium)
+                    if let price = account.priceText { Text(price) }
+                }
+                .font(.system(size: metrics(10))).foregroundStyle(Color.quiet)
+                .lineLimit(1).truncationMode(.tail)
+                .frame(height: metrics(26), alignment: .top).padding(.top, metrics(3))
+            }
+        }.padding(.horizontal, metrics(2))
+    }
+
+    private var metadata: some View {
+        HStack(spacing: metrics(compact ? 2 : 4)) {
+            if let amount = account.badgeAmount {
+                let color: Color = amount >= 500 ? Color(rgb: 0xB680FF) : amount >= 200 ? .signal : amount >= 100 ? Color(rgb: 0xFFBC26) : Color(rgb: 0x44ADFF)
+                Text(NSDecimalNumber(decimal: amount).stringValue)
+                    .fontWeight(.bold).foregroundStyle(color).padding(.horizontal, metrics(compact ? 2 : 3)).padding(.vertical, metrics(1))
+                    .overlay { Capsule().strokeBorder(color.opacity(0.65), lineWidth: metrics(0.7)) }
+            }
+            TimelineView(.everyMinute) { timeline in
+                let countdown = ResetCountdown(reset: account.meter?.reset, now: timeline.date)
+                HStack(spacing: metrics(1)) {
+                    Image(systemName: "clock").imageScale(.small)
+                    Text(compact ? countdown.compactText : countdown.text)
+                }.foregroundStyle(countdown.color)
+            }
+        }.font(.system(size: metrics(compact ? 7.5 : 9), weight: .semibold, design: .monospaced))
+            .lineLimit(1).minimumScaleFactor(0.75)
+    }
+
+    private var ring: some View {
+        let meter = account.meter
+        let diameter: CGFloat = compact ? 38 : layout.vertical ? 46 : 52
+        let bank = account.reading?.bankedResets?.available(at: Date())
+        return ZStack {
+            AllowanceArc(meter: meter, lineWidth: metrics(compact ? 3 : 4), stale: account.stale)
+            if let inner = account.innerMeter {
+                AllowanceArc(meter: inner, lineWidth: metrics(compact ? 2.5 : 3), stale: account.stale || (inner.reset ?? .distantFuture) <= Date())
+                    .padding(metrics(compact ? 5 : 7))
+            }
+            ProviderLogo(provider: account.provider, size: compact ? 15 : 21)
+        }.frame(width: metrics(diameter), height: metrics(diameter))
+        .overlay(alignment: .topTrailing) {
+            if let bank, bank.count > 0 {
+                Circle().fill(Color.signal).frame(width: metrics(9), height: metrics(9))
+                    .overlay { Circle().stroke(Color.surface, lineWidth: metrics(2)) }
+                    .offset(x: metrics(2), y: metrics(-2))
+            }
+        }
+    }
+
     private var tooltip: String {
         var parts = [account.name, account.tierName ?? "Tier unknown", account.priceDetail]
         if let reading = account.reading {

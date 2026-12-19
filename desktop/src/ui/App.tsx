@@ -1,5 +1,6 @@
 // Port of Widget.swift: the Deck, its top bar and page switching.
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
+import { deckLayout, PAGE_SIZE } from "../layout";
 import { Account, accountLabel, isDesktopClaude, isStale, meterOf, providerName } from "../model";
 import { Store } from "../store";
 import { DeckWindow } from "../window";
@@ -40,21 +41,23 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
   const [group, setGroup] = useState(0);
   const [prefersCompact, setPrefersCompact] = useState(() => deck.getPref(COMPACT_KEY) === "1");
   const visible = store.visible;
-  const compact = prefersCompact && page.kind === "deck" && store.setupTool === null;
-  const groupCount = Math.max(1, Math.ceil(visible.length / 5));
+  const showingDeck = page.kind === "deck" && !store.setupTool;
+  const compact = prefersCompact && showingDeck;
+  const vertical = store.vertical && showingDeck;
+  const narrow = compact || vertical;
+  const layout = deckLayout(visible.length, compact, vertical);
+  const groupCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const height = store.setupTool
     ? 276
     : page.kind === "deck"
-      ? compact
-        ? groupCount > 1 ? 140 : 120
-        : 241
+      ? layout.height
       : page.kind === "detail"
         ? 505
         : page.kind === "accounts" ? 428 : 535;
-  const width = compact ? 298 : 428;
+  const width = layout.width;
 
   useEffect(() => void deck.setLayout(width, height), [width, height]);
-  useEffect(() => void deck.setPinned(store.state.pinned), [store.state.pinned]);
+  useEffect(() => void deck.syncWindow(store.state.pinned, store.vertical), [store.state.pinned, store.vertical]);
   useEffect(() => setGroup((g) => Math.min(g, groupCount - 1)), [groupCount]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -75,7 +78,7 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
   const navigate = (id: string | null) => {
     const index = id ? store.visible.findIndex((a) => a.id === id) : -1;
     if (id && index >= 0) {
-      setGroup(Math.floor(index / 5));
+      setGroup(Math.floor(index / PAGE_SIZE));
       setPage({ kind: "detail", id });
     } else setPage({ kind: "deck" });
   };
@@ -83,7 +86,7 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
   const dropOnPageArrow = (id: string, step: number) => {
     const next = group + step;
     if (next < 0 || next >= groupCount) return false;
-    const index = step > 0 ? next * 5 : next * 5 + 4;
+    const index = step > 0 ? next * PAGE_SIZE : (next + 1) * PAGE_SIZE - 1;
     const target = store.visible[index];
     if (!target || !store.move(id, target.id)) return false;
     setGroup(next);
@@ -105,19 +108,20 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
     return qualifier ? `${qualifier} ${text}` : text;
   };
 
-  const shown = visible.slice(Math.min(group, groupCount - 1) * 5, Math.min(group, groupCount - 1) * 5 + 5);
+  const start = Math.min(group, groupCount - 1) * PAGE_SIZE;
+  const shown = visible.slice(start, start + PAGE_SIZE);
   const selected = page.kind === "detail" ? page.id : null;
   const pageAccount = page.kind === "detail" || page.kind === "edit" ? store.state.accounts.find((a) => a.id === page.id) : undefined;
 
   return (
-    <div class={`deck${compact ? " compact" : ""}`} style={{ width, height }}>
+    <div class={`deck${compact ? " compact" : ""}${vertical ? " vertical" : ""}`} style={{ width, height }}>
       <header class="topbar">
         <div class="title" data-tauri-drag-region title="Drag to move Token Burn">
           <span class="grip-dots" data-tauri-drag-region aria-hidden="true" />
-          <TokenBurnMark size={compact ? 16 : 22} />
-          {!compact && <span class="wordmark" data-tauri-drag-region>TOKEN BURN</span>}
-          {!compact && <span class="divider" data-tauri-drag-region />}
-          <span class="section" data-tauri-drag-region>{store.setupTool ? "Setup" : "Deck"}</span>
+          <TokenBurnMark size={narrow ? 16 : 22} />
+          {!narrow && <span class="wordmark" data-tauri-drag-region>TOKEN BURN</span>}
+          {!narrow && <span class="divider" data-tauri-drag-region />}
+          {!(vertical && compact) && <span class="section" data-tauri-drag-region>{store.setupTool ? "Setup" : "Deck"}</span>}
         </div>
         <GlyphButton icon="minus" help="Minimize Token Burn" onClick={() => void deck.minimize()} />
         <GlyphButton
@@ -126,6 +130,14 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
           disabled={store.setupTool !== null}
           onClick={toggleCompact}
         />
+        {showingDeck && (
+          <GlyphButton
+            icon={vertical ? "horizontal" : "vertical"}
+            help={vertical ? "Switch to horizontal layout" : "Switch to vertical layout"}
+            lit={vertical}
+            onClick={() => store.toggleVertical()}
+          />
+        )}
         <GlyphButton
           icon="pin"
           filled={store.state.pinned}
@@ -148,6 +160,7 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
             setPage(page.kind === "accounts" ? { kind: "deck" } : { kind: "accounts" });
           }}
         />
+        <GlyphButton icon="power" help="Restart or quit Token Burn" menu onClick={(e) => void deck.showAppMenu(e.currentTarget)} />
       </header>
       {store.storageIssue && <div class="storage-issue">{store.storageIssue}</div>}
       {store.setupTool ? (
@@ -163,11 +176,12 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
                 <RingTile
                   key={account.id}
                   account={account}
-                  width={compact ? 54 : visible.length >= 5 ? 76 : 95}
+                  width={layout.tileWidth}
                   compact={compact}
+                  vertical={vertical}
                   subtitle={subtitle(account, duplicates)}
                   selected={selected === account.id}
-                  divider={index + 1 < shown.length && shown[index + 1].provider !== account.provider}
+                  divider={index + 1 < shown.length && (vertical || shown[index + 1].provider !== account.provider)}
                   now={now}
                   drop={(dragged) => store.move(dragged, account.id)}
                   action={() => setPage(selected === account.id ? { kind: "deck" } : { kind: "detail", id: account.id })}
@@ -176,16 +190,20 @@ export function App({ store, deck }: { store: Store; deck: DeckWindow }) {
             })}
             {visible.length === 0 && (
               <button type="button" class="bordered" onClick={() => setPage({ kind: "accounts" })}>
-                Add an account
+                {vertical && compact ? "Add account" : "Add an account"}
               </button>
             )}
           </div>
           {(!compact || groupCount > 1) && (
             <footer class="status">
-              <span class={`dot${store.refreshing.size > 0 ? " busy" : ""}`} />
-              <span>{store.refreshing.size > 0 ? "Refreshing…" : `${visible.length} ${visible.length === 1 ? "account" : "accounts"}`}</span>
-              <span class="spacer" />
-              <span class="auto">AUTO 5 MIN</span>
+              {!(vertical && compact) && (
+                <>
+                  <span class={`dot${store.refreshing.size > 0 ? " busy" : ""}`} />
+                  <span>{store.refreshing.size > 0 ? "Refreshing…" : `${visible.length} ${visible.length === 1 ? "account" : "accounts"}`}</span>
+                  <span class="spacer" />
+                  <span class="auto">AUTO 5 MIN</span>
+                </>
+              )}
               {groupCount > 1 && (
                 <>
                   <PageArrow dir="left" disabled={group === 0} onClick={() => setGroup(group - 1)} drop={(id) => dropOnPageArrow(id, -1)} />

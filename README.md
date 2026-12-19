@@ -35,6 +35,8 @@ Click the **gear** in the top-right corner of the Deck to open **Account setting
 
 For **Google Gemini**, choose **Settings → Providers → Gemini → Usage source** in CodexBar. Choose **Gemini app** for the five-hour and weekly allowances shown on the Gemini usage page, or **Gemini CLI** for model quotas from an eligible CLI login. On Linux or WSL, configure the source in the CodexBar CLI config in the environment where it runs. Token Burn reads the active Gemini account. After upgrading an existing Deck, choose **Account settings → Available to add → Google Gemini → Add**, then **Refresh accounts**. [CodexBar Gemini setup](https://github.com/steipete/CodexBar/blob/main/docs/gemini.md)
 
+On macOS, if the CodexBar CLI lacks browser access for **Gemini app**, Token Burn can use [CodexBar’s private usage export](https://github.com/steipete/CodexBar/blob/v0.87.0/docs/cli.md). Set the top-level `"shareUsageWithCLI": true` in CodexBar’s config and keep CodexBar open with Gemini enabled. CodexBar writes usage limits and fetch times for eligible providers to a private file on this Mac. Token Burn reads the Gemini entry when browser access is blocked and follows updates as CodexBar writes them. **CodexBar app** in the account details identifies this source and shows Gemini’s original fetch time. Token Burn ignores readings older than 11 minutes, expired windows and other quota types.
+
 ## Windows and Linux
 
 The `desktop/` folder holds a companion Deck for Windows and Linux. It is built with Tauri and uses the same rings, tiles, account order, pricing and reset rules as the Mac app. It reads usage the same way, through the CodexBar CLI.
@@ -61,7 +63,13 @@ Linux produces `.deb`, `.rpm` and AppImage packages; Windows produces NSIS and M
 
 The outer ring shows the selected allowance window. An inner ring shows a second window when available. Green means at least 20% remains, red means less than 20%, and gray means the balance is unknown.
 
-Drag the dotted grip or title to move the panel. Drag the bottom-right grip to make the widget smaller or larger. Its scale is saved across launches. The diagonal arrows switch between full and compact layouts. Click the minus button to minimize, then choose **Restore Deck** from its menu-bar icon. The pin keeps it above other windows. The green usage rings in the menu bar open the Deck controls.
+Click the **split rectangle** between the diagonal arrows and the pin to stack your accounts vertically. Click it again to return to a horizontal row. You can also toggle **Vertical Layout** in the menu bar or system tray. The **diagonal arrows** switch between full and compact views in either direction. Token Burn remembers both choices across restarts. Close settings or account details to return to your chosen layout.
+
+<img src="docs/screenshots/vertical.png" width="298" alt="Vertical Deck with one ring per row and account details beside each ring."> <img src="docs/screenshots/vertical-compact.png" width="132" alt="Compact vertical Deck with five rings, balances, price badges and reset times.">
+
+Drag the dotted grip or title to move the panel. Drag the bottom-right grip to make the widget smaller or larger. Its scale is saved across launches. Click the minus button to minimize, then choose **Restore Deck** from its menu-bar icon. The pin keeps it above other windows. The green usage rings in the menu bar open the Deck controls.
+
+Click the **power button** beside the gear in either layout to **Restart Token Burn** or **Quit Token Burn**. Restart reopens the Deck with your saved accounts and settings. Quit stops background refreshes until you open the app again. Both commands are also in the Mac menu bar and the Windows and Linux tray menus. On Mac, **⌘Q** quits when the Deck has focus.
 
 <img src="docs/screenshots/compact.png" width="298" alt="Compact Deck showing the same five sample accounts, remaining allowances, price badges, and reset countdowns.">
 

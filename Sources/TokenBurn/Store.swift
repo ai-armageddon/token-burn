@@ -101,6 +101,7 @@ final class Store: ObservableObject {
     private var canSave = true
     private var timer: Timer?
     private var expiryTimer: Timer?
+    private var geminiUpdates: DispatchSourceFileSystemObject?
     @Published private(set) var refreshingProfiles = Set<UUID>()
     @Published var connectingDesktop = false
     @Published var desktopMessage: String?
@@ -283,6 +284,7 @@ final class Store: ObservableObject {
         Task {
             let result = await Task.detached(priority: .utility) { UsageFeed.fetch(provider, desktopKeys: desktopKeys) }.value
             state.merge(result, for: provider)
+            if provider == .gemini { followGeminiAppIfNeeded(result) }
             scheduleExpiry()
             refreshing.remove(provider)
             save()
@@ -290,6 +292,21 @@ final class Store: ObservableObject {
                 retryDesktop = false
                 refresh(.claude)
             }
+        }
+    }
+
+    private func followGeminiAppIfNeeded(_ rows: [Observation]) {
+        guard rows.first?.reading?.source == GeminiAppUsage.source || GeminiAppUsage.browserAccessBlocked(rows) else {
+            geminiUpdates?.cancel()
+            geminiUpdates = nil
+            return
+        }
+        guard geminiUpdates == nil else { return }
+        geminiUpdates = GeminiAppUsage.current?.observe { [weak self] reading in
+            guard let self, self.geminiUpdates != nil, !self.refreshing.contains(.gemini),
+                  let account = self.state.accounts.first(where: { $0.provider == .gemini && !$0.manual && $0.key == nil }),
+                  reading.updated > (account.reading?.updated ?? .distantPast) else { return }
+            self.update(account.id) { $0.reading = reading; $0.issue = nil }
         }
     }
 

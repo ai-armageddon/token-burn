@@ -39,6 +39,8 @@ struct Meter: Codable, Identifiable, Equatable {
 }
 
 struct Reading: Codable, Equatable {
+    static let maximumAge: TimeInterval = 660
+
     var meters: [Meter]
     var updated: Date
     var identity: String?
@@ -74,7 +76,7 @@ struct Account: Identifiable, Codable {
     var stale: Bool {
         guard let reading else { return false }
         if let reset = meter?.reset, reset <= Date() { return true }
-        return !manual && (issue != nil || Date().timeIntervalSince(reading.updated) > 660)
+        return !manual && (issue != nil || Date().timeIntervalSince(reading.updated) > Reading.maximumAge)
     }
 }
 
@@ -82,6 +84,7 @@ struct Observation {
     var key: String?
     var reading: Reading?
     var issue: String?
+    var failureSource: String?
 }
 
 enum FeedError: LocalizedError {
@@ -132,7 +135,7 @@ enum UsageFeed {
                 }
             }
             if let message = (entry["error"] as? Fields)?["message"] as? String {
-                return Observation(key: key, issue: message)
+                return Observation(key: key, issue: message, failureSource: entry["source"] as? String)
             }
             let bank = BankedResets.parse(usage: usage, entry: entry, provider: provider)
             guard !meters.isEmpty || (bank?.available(at: Date()).count ?? 0) > 0 else { return Observation(key: key, issue: "No usage window was reported for this account.") }
@@ -152,7 +155,10 @@ enum UsageFeed {
     static func fetch(_ provider: Provider, desktopKeys: Set<String>) -> [Observation] {
         do {
             // Gemini reads the active source and rejects token-account selection.
-            if provider == .gemini { return try query(provider, all: false) }
+            if provider == .gemini {
+                let rows = try query(provider, all: false)
+                return GeminiAppUsage.recover(rows) { GeminiAppUsage.current?.reading() }
+            }
             var accounts = try query(provider, all: true)
             if accounts.count == 1, accounts[0].key == nil, accounts[0].issue?.localizedCaseInsensitiveContains("no token accounts configured") == true {
                 accounts = try query(provider, all: false)

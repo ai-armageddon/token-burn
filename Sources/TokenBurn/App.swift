@@ -34,10 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let scaleKey = "TokenBurnWindowScale"
     private var scale: CGFloat = 1
     private var item: NSStatusItem!
+    private let appCommands = AppCommands()
     private var token: AnyCancellable?
     private let originKey = "TokenBurnPanelOrigin"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        layoutSize = DeckLayout(vertical: UserDefaults.standard.bool(forKey: DeckLayout.verticalKey),
+                                compact: UserDefaults.standard.bool(forKey: DeckLayout.compactKey),
+                                accountCount: store.visible.count).size
         let savedScale = UserDefaults.standard.double(forKey: scaleKey)
         if savedScale.isFinite && savedScale > 0 { scale = min(2, max(0.65, savedScale)) }
         let size = NSSize(width: layoutSize.width * scale, height: layoutSize.height * scale)
@@ -57,7 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let widget = Widget(store: store, resize: { [weak self] size in self?.resize(size) },
-                            minimize: { [weak self] in self?.panel.miniaturize(nil) })
+                            minimize: { [weak self] in self?.panel.miniaturize(nil) },
+                            showAppMenu: { [weak self] point in self?.showAppMenu(at: point) })
         let host = NSHostingView(rootView: ScaledWidget(scale: deckScale, widget: widget))
         host.sizingOptions = []
         self.host = host
@@ -83,13 +88,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
-        installEditMenu()
+        installMainMenu()
         panel.orderFrontRegardless()
         store.start()
     }
 
-    private func installEditMenu() {
+    private func installMainMenu() {
         let main = NSMenu()
+        // The status item alone doesn't handle Command-Q while the Deck has focus.
+        let app = NSMenu(title: "Token Burn")
+        appCommands.addItems(to: app)
+        main.addItem(withTitle: app.title, action: nil, keyEquivalent: "").submenu = app
         let root = main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "")
         let edit = NSMenu(title: "Edit")
         root.submenu = edit
@@ -132,11 +141,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 (store.needsCodexBar ? "Set Up Live Tracking…" : "Refresh Usage", #selector(refresh))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        let vertical = menu.addItem(withTitle: "Vertical Layout", action: #selector(toggleVertical), keyEquivalent: "")
+        vertical.target = self
+        vertical.state = UserDefaults.standard.bool(forKey: DeckLayout.verticalKey) ? .on : .off
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Token Burn", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appCommands.addItems(to: menu)
+    }
+    private func showAppMenu(at point: CGPoint) {
+        let menu = NSMenu()
+        appCommands.addItems(to: menu)
+        // SwiftUI measures from the top left, while the canvas starts at the bottom left.
+        let anchor = NSPoint(x: point.x, y: canvas.bounds.height - point.y)
+        menu.popUp(positioning: nil, at: anchor, in: canvas)
     }
     @objc private func togglePanel() { if panel.isVisible && !panel.isMiniaturized { panel.orderOut(nil) } else { show() } }
     @objc private func togglePin() { store.setPinned(!store.state.pinned) }
+    @objc private func toggleVertical() {
+        let defaults = UserDefaults.standard
+        defaults.set(!defaults.bool(forKey: DeckLayout.verticalKey), forKey: DeckLayout.verticalKey)
+    }
     @objc private func refresh() {
         if store.needsCodexBar { show() }
         store.userRefresh()

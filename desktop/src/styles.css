@@ -115,6 +115,40 @@ button:disabled { cursor: default; opacity: 0.4; }
 .page-arrow { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; cursor: pointer; touch-action: none; }
 .page-arrow.disabled { opacity: 0.35; cursor: default; }
 
+/* Vertical Deck. The same rings and drag targets occupy one row per account. */
+.vertical .topbar { height: 38px; padding: 0 9px; }
+.vertical .section { font-size: 11px; }
+.vertical.compact .topbar {
+  display: grid; grid-template-columns: repeat(4, 27px); grid-template-rows: repeat(2, 26px);
+  height: 60px; padding: 3px 7.5px; row-gap: 2px;
+}
+.vertical.compact .title { gap: 4px; }
+.vertical .tiles { flex: 1; flex-direction: column; gap: 0; justify-content: flex-start; padding: 6px 0; height: auto; }
+.vertical .tiles > button { margin: auto; }
+.vertical .tile {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) 85px; grid-template-rows: repeat(6, 1fr);
+  column-gap: 12px; padding: 0 9px; height: 68px; flex: none;
+}
+.vertical .tile .ring { grid-area: 1 / 1 / -1 / 2; margin: 0; }
+.vertical .tile-name { grid-area: 1 / 2 / 3 / 3; align-self: end; font-size: 13px; }
+.vertical .tile-sub { grid-area: 3 / 2 / 5 / 3; font-size: 10px; margin: 0; }
+.vertical .tile-tier {
+  grid-area: 5 / 2 / 7 / -1; align-self: start; height: auto; margin: 0;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vertical .tile-tier > div { display: inline; }
+.vertical .tile-tier > div + div::before { content: " · "; }
+.vertical .tile-left { grid-area: 1 / -2 / 3 / -1; place-self: end; font-size: 13px; }
+.vertical .tile-meta { grid-area: 3 / -2 / 5 / -1; justify-content: flex-end; margin: 0; }
+.vertical .tile .provider-divider { inset: auto 6px 0; width: auto; height: 1px; transform: none; background: var(--line); }
+.vertical.compact .tiles { padding: 4px 0; }
+.vertical.compact .tile {
+  grid-template-columns: 38px 68px; justify-content: center; column-gap: 7px; height: 48px; padding: 0 4px;
+}
+.vertical.compact .tile-left { grid-row: 1 / 4; justify-self: center; font-size: 10px; margin-bottom: 1px; }
+.vertical.compact .tile-meta { grid-row: 4 / 7; align-self: start; justify-content: center; margin: 3px 0 0; }
+.vertical.compact .status { justify-content: center; height: 24px; }
+
 hr { border: 0; border-top: 1px solid var(--line); margin: 0; flex: none; }
 
 /* Panels */

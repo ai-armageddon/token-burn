@@ -7,6 +7,7 @@ import { PlatformInfo, Runtime, Tool, errorMessage } from "./native";
 
 export const toolName: Record<Tool, string> = { codexbar: "CodexBar", claude: "Claude Code" };
 const DEFERRED = "DeferredCodexBarSetup";
+const VERTICAL_KEY = "TokenBurnVerticalMode";
 
 export class Store {
   state: SavedState = initialState();
@@ -24,7 +25,17 @@ export class Store {
   private timer: ReturnType<typeof setInterval> | undefined;
   private listeners = new Set<() => void>();
 
-  constructor(private rt: Runtime) {}
+  vertical: boolean;
+
+  constructor(private rt: Runtime) {
+    this.vertical = rt.getPref(VERTICAL_KEY) === "1";
+  }
+
+  toggleVertical() {
+    this.vertical = !this.vertical;
+    this.rt.setPref(VERTICAL_KEY, this.vertical ? "1" : null);
+    this.changed();
+  }
 
   get visible(): Account[] {
     return visibleAccounts(this.state);

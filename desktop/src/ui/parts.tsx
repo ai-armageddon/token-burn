@@ -1,4 +1,4 @@
-import { ComponentChildren } from "preact";
+import { ComponentChildren, JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -35,13 +35,17 @@ export function ProviderLogo({ provider, size }: { provider: Provider; size: num
   return <img src={logos[provider]} width={size} height={size} alt="" draggable={false} style={{ objectFit: "contain" }} />;
 }
 
-export function GlyphButton(props: { icon: IconName; help: string; lit?: boolean; filled?: boolean; disabled?: boolean; onClick: () => void }) {
+export function GlyphButton(props: {
+  icon: IconName; help: string; lit?: boolean; filled?: boolean; disabled?: boolean; menu?: boolean;
+  onClick: JSX.MouseEventHandler<HTMLButtonElement>;
+}) {
   return (
     <button
       type="button"
       class={`glyph${props.lit ? " lit" : ""}`}
       title={props.help}
       aria-label={props.help}
+      aria-haspopup={props.menu ? "menu" : undefined}
       disabled={props.disabled}
       onClick={props.onClick}
     >
@@ -179,6 +183,7 @@ export function RingTile(props: {
   account: Account;
   width: number;
   compact: boolean;
+  vertical: boolean;
   subtitle: string;
   selected: boolean;
   divider: boolean;
@@ -189,7 +194,7 @@ export function RingTile(props: {
   const { account, compact, now } = props;
   const meter = meterOf(account);
   const inner = innerMeter(account);
-  const diameter = compact ? 38 : 52;
+  const diameter = compact ? 38 : props.vertical ? 46 : 52;
   const bank = account.reading?.bankedResets ? bankAvailable(account.reading.bankedResets, now) : undefined;
   const stale = isStale(account, now);
   const amount = badgeAmount(account);

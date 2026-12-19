@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { LogicalSize, currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
+import { LogicalSize, PhysicalPosition, currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { Runtime } from "./native";
 
 const SCALE_KEY = "TokenBurnWindowScale";
@@ -16,6 +16,7 @@ export class DeckWindow {
   private applied = 1;
   private busy = false;
   private again = false;
+  private fitPosition = false;
 
   constructor(private zoom: HTMLElement, grip: HTMLElement, private rt: Runtime) {
     const saved = Number(rt.getPref(SCALE_KEY));
@@ -28,14 +29,21 @@ export class DeckWindow {
 
   async setLayout(w: number, h: number) {
     this.layout = { w, h };
+    this.fitPosition = true;
     await this.apply();
   }
 
   minimize = () => this.win.minimize();
 
-  async setPinned(pinned: boolean) {
+  showAppMenu(button: HTMLElement) {
+    // Anchor to the button even when activated with the keyboard.
+    const { left, bottom } = button.getBoundingClientRect();
+    return invoke<void>("show_app_menu", { x: left, y: bottom });
+  }
+
+  async syncWindow(pinned: boolean, vertical: boolean) {
     await this.win.setAlwaysOnTop(pinned).catch(() => undefined);
-    await invoke("sync_pinned", { pinned }).catch(() => undefined);
+    await invoke("sync_window_menu", { pinned, vertical }).catch(() => undefined);
   }
 
   /** Coalesces rapid grip moves into one native resize at a time. */
@@ -49,15 +57,32 @@ export class DeckWindow {
       do {
         this.again = false;
         const { w, h } = this.layout;
+        const fitPosition = this.fitPosition;
+        this.fitPosition = false;
         let s = this.scale;
         const monitor = await currentMonitor().catch(() => null);
-        if (monitor) {
-          const factor = monitor.scaleFactor || 1;
-          s = Math.min(s, monitor.size.width / factor / w, monitor.size.height / factor / h);
+        const area = monitor?.workArea;
+        const factor = monitor?.scaleFactor || 1;
+        if (area && area.size.width && area.size.height) {
+          s = Math.min(s, area.size.width / factor / w, area.size.height / factor / h);
         }
         this.applied = s;
         this.zoom.style.zoom = String(s);
-        await this.win.setSize(new LogicalSize(Math.round(w * s), Math.round(h * s))).catch(() => undefined);
+        const size = new LogicalSize(Math.round(w * s), Math.round(h * s));
+        await this.win.setSize(size).catch(() => undefined);
+        // Growing from a narrow column at the edge of a display can put the
+        // toolbar offscreen. Leave the top left fixed during a grip drag.
+        if (fitPosition && area) {
+          const origin = await this.win.outerPosition().catch(() => null);
+          if (origin) {
+            const { x, y } = area.position;
+            const left = Math.max(x, Math.min(origin.x, x + area.size.width - Math.round(size.width * factor)));
+            const top = Math.max(y, Math.min(origin.y, y + area.size.height - Math.round(size.height * factor)));
+            if (left !== origin.x || top !== origin.y) {
+              await this.win.setPosition(new PhysicalPosition(left, top)).catch(() => undefined);
+            }
+          }
+        }
       } while (this.again);
     } finally {
       this.busy = false;
